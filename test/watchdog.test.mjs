@@ -189,6 +189,45 @@ await check('caller abort is not reported as a timeout', async () => {
   }
 });
 
+await check('SSE keep-alive comments refresh the watchdog without leaking chunks', async () => {
+  const restore = installFetch((signal) =>
+    new ReadableStream({
+      start(controller) {
+        const encoder = new TextEncoder();
+        const t1 = setTimeout(() => {
+          try { controller.enqueue(encoder.encode(': keepalive\n\n')); } catch {}
+        }, 40);
+        const t2 = setTimeout(() => {
+          try { controller.enqueue(encoder.encode(': keepalive\n\n')); } catch {}
+        }, 80);
+        const t3 = setTimeout(() => {
+          try {
+            controller.enqueue(encoder.encode('data: {"choices":[{"index":0,"delta":{"content":"alive"}}]}\n\n'));
+            controller.enqueue(encoder.encode('data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'));
+            controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+            controller.close();
+          } catch {}
+        }, 120);
+        signal?.addEventListener('abort', () => {
+          clearTimeout(t1);
+          clearTimeout(t2);
+          clearTimeout(t3);
+          try { controller.error(signal.reason ?? new Error('aborted')); } catch {}
+        }, { once: true });
+      }
+    })
+  );
+  try {
+    const adapter = makeAdapter({ streamIdleTimeoutMs: 70 });
+    const chunks = await drain(adapter);
+    const text = chunks.filter((c) => c.type === 'text-delta').map((c) => c.text).join('');
+    assert.equal(text, 'alive');
+    assert.equal(chunks.at(-1).type, 'finish');
+  } finally {
+    restore();
+  }
+});
+
 console.log('');
 if (failures > 0) {
   console.error(`❌ ${failures} watchdog check(s) failed`);

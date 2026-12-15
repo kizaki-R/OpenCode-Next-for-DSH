@@ -139,7 +139,7 @@ dsh plugin --profile desktop add opencode-next
 
 ```bash
 # 從 GitHub Release 下載安裝
-dsh plugin --profile desktop add https://github.com/kizaki-R/OpenCode-Next-for-DSH/releases/download/v1.0.5/opencode-next-1.0.5.tgz
+dsh plugin --profile desktop add https://github.com/kizaki-R/OpenCode-Next-for-DSH/releases/download/v1.1.0/opencode-next-1.1.0.tgz
 
 # 或直接從 GitHub 倉庫安裝
 dsh plugin --profile desktop add github:kizaki-R/OpenCode-Next-for-DSH
@@ -168,7 +168,7 @@ dsh plugin --profile desktop add github:kizaki-R/OpenCode-Next-for-DSH
 ### 方式 4：使用打包後的 tgz 安裝（離線分發）
 
 ```bash
-dsh plugin --profile desktop add ./opencode-next-1.0.5.tgz
+dsh plugin --profile desktop add ./opencode-next-1.1.0.tgz
 ```
 
 > **改完程式碼要重新打包。** `npm pack` 只會裝進 `package.json` 的 `files` 白名單
@@ -376,7 +376,7 @@ OpenCode 免費模型的 `Free usage limit reached` 主要依**網路出口 IP**
 
 ## OpenCode Go（訂閱資格驗證、模型目錄與文字／工具推論）
 
-本外掛內建獨立的 `opencode-go-subscription` provider 接點（自 `v1.0.1` 起 `goSubscription.enabled` 預設為 `true`，儲存 API Key 後即可直接使用；如需停用可設為 `false`，且自 `v1.0.3` 起首事件預設逾時 `goSubscription.firstEventTimeoutMs` 為 `180000` 毫秒），不會影響既有免費 `opencode-next` 的模型清單、登入、設定、快取或通道行為：
+本外掛內建獨立的 `opencode-go-subscription` provider 接點（自 `v1.0.1` 起 `goSubscription.enabled` 預設為 `true`，儲存 API Key 後即可直接使用；如需停用可設為 `false`；自 `v1.0.3` 起首事件預設逾時 `goSubscription.firstEventTimeoutMs` 為 `180000` 毫秒，自 `v1.1.0` 起串流閒置預設逾時 `goSubscription.streamIdleTimeoutMs` 為 `120000` 毫秒，並對未輸出前之暫時性故障啟用最多 3 次安全主機重試），不會影響既有免費 `opencode-next` 的模型清單、登入、設定、快取或通道行為：
 
 - **獨立憑證解析與設定頁管理**：使用 OpenCode Console Personal API Key，優先透過 DSH 安全憑證服務（`goSubscription.credentialRef`，預設 `OPENCODE_GO_API_KEY`）解析，不可用時退回環境變數。可在「設定頁 → OpenCode Go」透過密碼欄位直接呼叫 `ctx.credentials.set`／`ctx.credentials.unset` 儲存或清除金鑰（不預填明文、只顯示已儲存或未設定；若目前 DSH 行程不支援 `credentials.set`，按鈕會保持停用，絕不改寫進外掛設定或 JSON 檔案）。不沿用 OAuth token（`st_*`）或 `org_id`，不自動匯入其他外掛憑證，且不將明文 key 寫入一般設定、狀態 API、錯誤或日誌。
 - **官方唯讀端點**：以 Bearer key 依序查詢 `GET https://opencode.ai/inference/go/v1/usage` 驗證訂閱資格與 `GET https://opencode.ai/inference/go/v1/models` 取得工作區模型目錄，固定 `https://opencode.ai` 目的地且不跟隨重新導向。換 key 或停用時會清除獨立快取（`~/.dsh/opencode-go.cache.json`）並阻擋舊請求回寫。

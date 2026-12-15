@@ -592,6 +592,73 @@ try {
       serviceB.dispose();
     }
   });
+
+  await check('已連線持有同指紋模型時，refresh 暫時性失敗保留 connected 不鎖死推論，永久資格錯誤仍立即撤銷', async () => {
+    const cachePath = path.join(work, 'sticky-lockout.cache.json');
+    const key = 'oc_go_sticky_lockout_key_123456';
+    let mode = 'ok';
+    const service = createGoService({
+      config: { enabled: true, cachePath },
+      env: { OPENCODE_GO_API_KEY: key },
+      fetchFn: async (url) => {
+        if (mode === 'transient-503') {
+          return mockRes({ status: 503, json: { error: { message: 'Service temporarily unavailable' } } });
+        }
+        if (mode === 'rate-limit') {
+          return mockRes({ status: 429, json: { error: { message: 'Rate limit exceeded' } } });
+        }
+        if (mode === 'no-entitlement') {
+          return mockRes({ status: 403, json: { error: { type: 'EntitlementError', message: 'Subscription expired' } } });
+        }
+        if (url.endsWith('/usage')) {
+          return mockRes({ status: 200, json: officialUsagePayload({ rollingPercent: 25 }) });
+        }
+        return mockRes({
+          status: 200,
+          json: {
+            data: [{
+              id: 'glm-5',
+              name: 'GLM-5',
+              type: 'chat',
+              limit: { context: 200000, output: 16384 },
+              modalities: { input: ['text'], output: ['text'] }
+            }]
+          }
+        });
+      }
+    });
+
+    const okSt = await service.refresh();
+    assert.equal(okSt.connectionState, 'connected');
+    assert.equal(service.getPickerModels().length, 1);
+
+    // 暫時性 503：保留 connected 與模型清單，但清空不確定用量並記錄 error
+    mode = 'transient-503';
+    const st503 = await service.refresh();
+    assert.equal(st503.connectionState, 'connected');
+    assert.equal(st503.usage, null);
+    assert.equal(st503.error?.category, 'transient');
+    assert.equal(service.getPickerModels().length, 1);
+    const ctxAfter503 = await service.getInferenceContext('glm-5');
+    assert.equal(ctxAfter503.model.id, 'glm-5');
+
+    // 暫時性 429：同樣保留 connected 與模型清單，不鎖死推論
+    mode = 'rate-limit';
+    const st429 = await service.refresh();
+    assert.equal(st429.connectionState, 'connected');
+    assert.equal(st429.usage, null);
+    assert.equal(st429.error?.subCategory, 'rate-limited');
+    assert.equal(service.getPickerModels().length, 1);
+
+    // 永久資格失效（403 EntitlementError）：必須立即撤銷 connected 並清空模型與快取
+    mode = 'no-entitlement';
+    const stNoPlan = await service.refresh();
+    assert.equal(stNoPlan.connectionState, 'no-entitlement');
+    assert.equal(service.getPickerModels().length, 0);
+    assert.equal(existsSync(cachePath), false);
+
+    service.dispose();
+  });
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

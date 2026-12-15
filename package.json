@@ -1,6 +1,6 @@
 {
   "name": "opencode-next",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "description": "OpenCode-Next: Native OpenCode OAuth & OpenCode Go provider for DeepSeek Harness (DSH)",
   "icon": "./icon.svg",
   "repository": {

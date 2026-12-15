@@ -2,6 +2,17 @@
 
 All notable changes to `opencode-next` (`OpenCode-Next-for-DSH`) are documented in this file.
 
+## [1.1.0] - 2026-12-16
+
+### Added
+- Added `GO_SAFE_RETRY_POLICY` in `lib/go/adapter.js` enabling up to 3 DSH host retries (`3s` / `6s` / `10s`, respecting upstream `Retry-After` up to 60s) for pre-output transient OpenCode Go failures (`SERVER`, `TIMEOUT`, `TRANSPORT`, and short `RATE_LIMIT`), making long-running unattended `/goal` tasks resilient to transient blips while strictly preventing replay after partial output (`emitted`) and never retrying `QUOTA`, `AUTH`, `INVALID_REQUEST`, `MODEL_UNAVAILABLE`, or blocked `3xx` redirects.
+- Added `goSubscription.streamIdleTimeoutMs` (`GO_DEFAULT_STREAM_IDLE_MS = 120000`) in `lib/constants.js`, `lib/config.js`, and `lib/index.js` so OpenCode Go mid-stream thinking pauses tolerate up to 120s by default without altering the global `streamIdleTimeoutMs` default (`60000`).
+- Added SSE keep-alive activity reporting (`onActivity`) in `lib/stream.js` wired to both `OpenCodeOAuthAdapter` and `OpenCodeGoAdapter` watchdogs (`touch()`), preventing false idle aborts while upstream keep-alive comments arrive, bounded by a 3x maximum silent hard cap to prevent infinite hangs.
+
+### Fixed
+- Fixed sticky lockout in `lib/go/service.js` where a transient refresh error (`5xx`, timeout, or `429`) on startup or manual refresh downgraded an already-verified same-fingerprint Go connection out of `connected` and emptied the picker; verified models now stay usable while uncertain usage is cleared and the error is still surfaced.
+- Mapped blocked `3xx` redirects (`redirect-blocked` / `invalid-destination`) and non-retryable `invalid-response` errors in `lib/go/adapter.js` to `INVALID_REQUEST` so they never fall into retryable transport/server buckets.
+
 ## [1.0.5] - 2026-11-26
 
 ### Added

@@ -15,7 +15,7 @@
 
 import assert from 'node:assert/strict';
 import { createGoService } from '../lib/go/service.js';
-import { GO_NO_RETRY_POLICY, OpenCodeGoAdapter } from '../lib/go/adapter.js';
+import { GO_NO_RETRY_POLICY, GO_SAFE_RETRY_POLICY, OpenCodeGoAdapter } from '../lib/go/adapter.js';
 import { assertOfficialGoUrl } from '../lib/go/client.js';
 
 let checks = 0;
@@ -599,7 +599,7 @@ await check('串流中閒置逾時（idle timeout）在吐出部分文字後中�
         if (chunk.type === 'text-delta') sawText += chunk.text;
       }
     },
-    (err) => err?.failure?.code === 'TIMEOUT' && /idle/.test(err.message)
+    (err) => err?.failure?.code !== 'TIMEOUT' && /idle/.test(err.message)
   );
   assert.equal(sawText, 'partial');
   assert.equal(calls, 1);
@@ -607,7 +607,81 @@ await check('串流中閒置逾時（idle timeout）在吐出部分文字後中�
   service.dispose();
 });
 
-await check('推論端點攔截 3xx 重新導向，絕不跟隨或重送', async () => {
+await check('SSE keep-alive 註解刷新看門狗不誤殺，超過總靜默硬上限仍會安全中止', async () => {
+  // 情境 A：持續送出 keep-alive 心跳，最後正常產出內容不應被誤殺
+  {
+    const { adapter, service } = await setupConnectedAdapter({
+      config: { firstEventTimeoutMs: 70, streamIdleTimeoutMs: 70 },
+      onChatFetch: async (_url, init) => {
+        const body = new ReadableStream({
+          start(c) {
+            const enc = new TextEncoder();
+            const t1 = setTimeout(() => { try { c.enqueue(enc.encode(': keepalive\n\n')); } catch {} }, 40);
+            const t2 = setTimeout(() => { try { c.enqueue(enc.encode(': keepalive\n\n')); } catch {} }, 80);
+            const t3 = setTimeout(() => {
+              try {
+                c.enqueue(enc.encode('data: {"choices":[{"index":0,"delta":{"content":"kept-alive"}}]}\n\n'));
+                c.enqueue(enc.encode('data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'));
+                c.enqueue(enc.encode('data: [DONE]\n\n'));
+                c.close();
+              } catch {}
+            }, 120);
+            init.signal.addEventListener('abort', () => {
+              clearTimeout(t1);
+              clearTimeout(t2);
+              clearTimeout(t3);
+            }, { once: true });
+          }
+        });
+        return { status: 200, ok: true, type: 'basic', redirected: false, headers: { get: () => 'text/event-stream' }, body };
+      }
+    });
+    let text = '';
+    for await (const chunk of adapter.stream({
+      model: 'glm-5',
+      sessionId: 'ses-keepalive-ok',
+      messages: [{ role: 'user', content: 'hi' }]
+    })) {
+      if (chunk.type === 'text-delta') text += chunk.text;
+    }
+    assert.equal(text, 'kept-alive');
+    service.dispose();
+  }
+
+  // 情境 B：只無限送 keep-alive 永不吐字，超過 3x 總靜默硬上限必須安全逾時
+  {
+    const { adapter, service } = await setupConnectedAdapter({
+      config: { firstEventTimeoutMs: 50, streamIdleTimeoutMs: 50 },
+      onChatFetch: async (_url, init) => {
+        const body = new ReadableStream({
+          start(c) {
+            const enc = new TextEncoder();
+            const timer = setInterval(() => {
+              try { c.enqueue(enc.encode(': keepalive\n\n')); } catch {}
+            }, 25);
+            init.signal.addEventListener('abort', () => {
+              clearInterval(timer);
+            }, { once: true });
+          }
+        });
+        return { status: 200, ok: true, type: 'basic', redirected: false, headers: { get: () => 'text/event-stream' }, body };
+      }
+    });
+    await assert.rejects(
+      async () => {
+        for await (const _ of adapter.stream({
+          model: 'glm-5',
+          sessionId: 'ses-keepalive-cap',
+          messages: [{ role: 'user', content: 'hi' }]
+        })) {}
+      },
+      (err) => err?.failure?.code === 'TIMEOUT'
+    );
+    service.dispose();
+  }
+});
+
+await check('推論端點攔截 3xx 重新導向，絕不跟隨或觸發重試', async () => {
   let calls = 0;
   const { adapter, service } = await setupConnectedAdapter({
     onChatFetch: async () => {
@@ -624,16 +698,19 @@ await check('推論端點攔截 3xx 重新導向，絕不跟隨或重送', async
         messages: [{ role: 'user', content: 'hi' }]
       })) {}
     },
-    (err) => err?.failure?.code === 'TRANSPORT' && err?.reason === 'http-redirect'
+    (err) => err?.failure?.code === 'INVALID_REQUEST'
+      && err?.reason === 'http-redirect'
+      && !GO_SAFE_RETRY_POLICY.retryableCodes.includes(err?.failure?.code)
   );
   assert.equal(calls, 1);
   service.dispose();
 });
 
-await check('401/403/429/500/斷線 皆僅送 1 次請求不重送，且憑證絕不外洩至錯誤與狀態', async () => {
+await check('Go 安全有限重試政策：未吐字前暫時性錯誤可交由 host 重試最多 3 次，不可重試與吐字後中斷絕不重播且不洩密', async () => {
   assert.equal(GO_NO_RETRY_POLICY.mode, 'off');
-  assert.equal(GO_NO_RETRY_POLICY.maxRetries, 0);
-  assert.deepEqual(GO_NO_RETRY_POLICY.retryableCodes, []);
+  assert.equal(GO_SAFE_RETRY_POLICY.mode, 'normal');
+  assert.equal(GO_SAFE_RETRY_POLICY.maxRetries, 3);
+  assert.deepEqual(GO_SAFE_RETRY_POLICY.retryableCodes, ['SERVER', 'TIMEOUT', 'TRANSPORT', 'RATE_LIMIT']);
 
   const secret = 'oc_go_leak_test_secret_987654';
 
@@ -641,7 +718,7 @@ await check('401/403/429/500/斷線 皆僅送 1 次請求不重送，且憑證�
     {
       name: '401 invalid key echoing secret',
       handler: async () => jsonRes(401, { error: { type: 'AuthenticationError', message: `Invalid key ${secret}` } }),
-      assertErr: (e) => e?.failure?.code === 'AUTH' && e?.reason === 'unauthorized'
+      assertErr: (e) => e?.failure?.code === 'AUTH' && e?.reason === 'unauthorized' && !GO_SAFE_RETRY_POLICY.retryableCodes.includes(e?.failure?.code)
     },
     {
       name: '403 EntitlementError',
@@ -654,22 +731,27 @@ await check('401/403/429/500/斷線 皆僅送 1 次請求不重送，且憑證�
       assertErr: (e) => e?.failure?.code === 'AUTH' && e?.reason === 'privacy-policy'
     },
     {
-      name: '429 quota exceeded without Retry-After',
+      name: '429 quota exceeded without Retry-After (must not retry)',
       handler: async () => jsonRes(429, { error: { message: 'Rolling quota exhausted' } }),
-      assertErr: (e) => e?.failure?.code === 'QUOTA' && e?.reason === 'quota-exceeded' && e?.retryAfterMs === undefined
+      assertErr: (e) => e?.failure?.code === 'QUOTA' && e?.reason === 'quota-exceeded' && e?.retryAfterMs === undefined && !GO_SAFE_RETRY_POLICY.retryableCodes.includes(e?.failure?.code)
     },
     {
-      name: '429 rate limit with Retry-After',
+      name: '429 short rate limit with Retry-After (retryable with providerRetryAfterMs)',
       handler: async () => jsonRes(429, { error: { message: 'Rate limit exceeded' } }, { 'retry-after': '15' }),
-      assertErr: (e) => e?.failure?.code === 'RATE_LIMIT' && e?.reason === 'rate-limited' && e?.retryAfterMs === 15000
+      assertErr: (e) => e?.failure?.code === 'RATE_LIMIT' && e?.reason === 'rate-limited' && e?.retryAfterMs === 15000 && e?.failure?.providerRetryAfterMs === 15000
     },
     {
-      name: '500 upstream error (must not retry)',
+      name: '429 long rate limit >60s maps to non-retryable QUOTA',
+      handler: async () => jsonRes(429, { error: { message: 'Rate limit exceeded' } }, { 'retry-after': '120' }),
+      assertErr: (e) => e?.failure?.code === 'QUOTA' && e?.retryAfterMs === 120000 && !GO_SAFE_RETRY_POLICY.retryableCodes.includes(e?.failure?.code)
+    },
+    {
+      name: '500 upstream error (host-retryable before output)',
       handler: async () => jsonRes(500, { error: { message: 'Internal error' } }),
-      assertErr: (e) => e?.failure?.code === 'SERVER' && e?.reason === 'upstream-error'
+      assertErr: (e) => e?.failure?.code === 'SERVER' && e?.reason === 'upstream-error' && e?.failure?.providerRetryAfterMs === 3000
     },
     {
-      name: 'mid-stream disconnect (must not replay)',
+      name: 'pre-output stream disconnect (host-retryable TRANSPORT)',
       handler: async () => ({
         status: 200,
         ok: true,
@@ -678,12 +760,35 @@ await check('401/403/429/500/斷線 皆僅送 1 次請求不重送，且憑證�
         headers: { get: () => 'text/event-stream' },
         body: new ReadableStream({
           start(c) {
-            c.enqueue(new TextEncoder().encode('data: {"choices":[{"index":0,"delta":{"content":"hi"}}]}\n\n'));
             c.error(new Error(`socket reset with Bearer ${secret}`));
           }
         })
       }),
-      assertErr: (e) => e?.failure?.code === 'TRANSPORT'
+      assertErr: (e) => e?.failure?.code === 'TRANSPORT' && e?.failure?.providerRetryAfterMs === 3000
+    },
+    {
+      name: 'mid-stream disconnect after output (must strip retry marker and never replay)',
+      handler: async () => {
+        let pulled = 0;
+        return {
+          status: 200,
+          ok: true,
+          type: 'basic',
+          redirected: false,
+          headers: { get: () => 'text/event-stream' },
+          body: new ReadableStream({
+            pull(c) {
+              pulled++;
+              if (pulled === 1) {
+                c.enqueue(new TextEncoder().encode('data: {"choices":[{"index":0,"delta":{"content":"hi"}}]}\n\n'));
+              } else {
+                c.error(new Error(`socket reset with Bearer ${secret}`));
+              }
+            }
+          })
+        };
+      },
+      assertErr: (e) => e?.failure === undefined && !GO_SAFE_RETRY_POLICY.retryableCodes.includes(e?.failure?.code)
     }
   ];
 
@@ -696,7 +801,7 @@ await check('401/403/429/500/斷線 皆僅送 1 次請求不重送，且憑證�
         return s.handler();
       }
     });
-    assert.deepEqual(adapter.providerRetryPolicy('opencode-go-subscription'), GO_NO_RETRY_POLICY);
+    assert.deepEqual(adapter.providerRetryPolicy('opencode-go-subscription'), GO_SAFE_RETRY_POLICY);
 
     let caught = null;
     try {
@@ -711,9 +816,53 @@ await check('401/403/429/500/斷線 皆僅送 1 次請求不重送，且憑證�
 
     assert.ok(caught, `expected error for ${s.name}`);
     assert.ok(s.assertErr(caught), `unexpected failure shape for ${s.name}: ${caught?.failure?.code}/${caught?.reason}`);
-    assert.equal(calls, 1, `must not retry for ${s.name}`);
+    assert.equal(calls, 1, `adapter stream itself sends once per attempt for ${s.name}`);
     assert.equal(String(caught.message).includes(secret), false);
     assert.equal(JSON.stringify(service.getStatus()).includes(secret), false);
+    service.dispose();
+  }
+
+  // 驗證連續 3 次暫時性 503 帶出遞增等待時間（3s -> 6s -> 10s），成功後自動重置
+  {
+    let attempt = 0;
+    const { adapter, service } = await setupConnectedAdapter({
+      onChatFetch: async () => {
+        attempt++;
+        if (attempt <= 3) return jsonRes(503, { error: { message: 'Upstream busy' } });
+        return sseRes([
+          { choices: [{ index: 0, delta: { content: 'recovered' } }] },
+          { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }
+        ]);
+      }
+    });
+
+    const delays = [];
+    for (let i = 0; i < 3; i++) {
+      await assert.rejects(
+        async () => {
+          for await (const _ of adapter.stream({
+            model: 'glm-5',
+            sessionId: 'ses-backoff-01',
+            messages: [{ role: 'user', content: 'hi' }]
+          })) {}
+        },
+        (err) => {
+          delays.push(err?.failure?.providerRetryAfterMs);
+          return err?.failure?.code === 'SERVER';
+        }
+      );
+    }
+    assert.deepEqual(delays, [3000, 6000, 10000]);
+
+    let recovered = '';
+    for await (const chunk of adapter.stream({
+      model: 'glm-5',
+      sessionId: 'ses-backoff-01',
+      messages: [{ role: 'user', content: 'hi' }]
+    })) {
+      if (chunk.type === 'text-delta') recovered += chunk.text;
+    }
+    assert.equal(recovered, 'recovered');
     service.dispose();
   }
 });

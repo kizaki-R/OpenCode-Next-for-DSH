@@ -237,7 +237,7 @@ Alternative sources:
 
 ```bash
 # Install from GitHub Release tarball
-dsh plugin --profile desktop add https://github.com/kizaki-R/OpenCode-Next-for-DSH/releases/download/v1.0.5/opencode-next-1.0.5.tgz
+dsh plugin --profile desktop add https://github.com/kizaki-R/OpenCode-Next-for-DSH/releases/download/v1.1.0/opencode-next-1.1.0.tgz
 
 # Or directly from GitHub
 dsh plugin --profile desktop add github:kizaki-R/OpenCode-Next-for-DSH
@@ -249,7 +249,7 @@ dsh plugin --profile desktop add github:kizaki-R/OpenCode-Next-for-DSH
 
 ```bash
 npm pack
-dsh plugin --profile desktop add ./opencode-next-1.0.5.tgz
+dsh plugin --profile desktop add ./opencode-next-1.1.0.tgz
 ```
 
 > **Re-pack after changing the source.** `npm pack` only includes files matched
@@ -347,7 +347,7 @@ The Advanced switch is off by default. When on, inference is sent without the pe
 
 ## OpenCode Go (Subscription Verification, Model Preview & Text/Tool Inference)
 
-An independent `opencode-go-subscription` provider is included alongside `opencode-next` (`goSubscription.enabled` defaults to `true` since `v1.0.1` so saving a Personal API Key works out of the box; set `goSubscription.enabled: false` in `cordis.patch.yml` to disable, and `goSubscription.firstEventTimeoutMs` defaults to `180000` ms):
+An independent `opencode-go-subscription` provider is included alongside `opencode-next` (`goSubscription.enabled` defaults to `true` since `v1.0.1` so saving a Personal API Key works out of the box; set `goSubscription.enabled: false` in `cordis.patch.yml` to disable; `goSubscription.firstEventTimeoutMs` defaults to `180000` ms, `goSubscription.streamIdleTimeoutMs` defaults to `120000` ms, and pre-output transient failures support up to 3 safe host retries since `v1.1.0`):
 
 - **Isolated credential resolution & UI management**: Uses an OpenCode Console Personal API Key via DSH's `credentials` service first (`goSubscription.credentialRef`, default `OPENCODE_GO_API_KEY`), falling back to the environment variable. In Settings → OpenCode Go, you can save or clear the key directly via `ctx.credentials.set` / `ctx.credentials.unset` without exposing or prefilling plaintext keys (if `credentials.set` is unavailable in the current DSH process, the button stays disabled and the key is never written into plugin config or JSON files). It never reuses OAuth tokens (`st_*`), `org_id`, or credentials from other plugins, and never stores plaintext keys in plugin config, status APIs, errors, or logs.
 - **Read-only official endpoints**: Queries `GET https://opencode.ai/inference/go/v1/usage` to verify Go subscription entitlement, followed by `GET https://opencode.ai/inference/go/v1/models` for workspace model metadata (`redirect: 'manual'`, fixed `https://opencode.ai` origin). Key changes or disabling clears the isolated cache (`~/.dsh/opencode-go.cache.json`) and blocks stale in-flight writes.
