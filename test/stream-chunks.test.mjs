@@ -114,9 +114,9 @@ function sseStream(events, chunkBytes = 64) {
   });
 }
 
-async function collect(events) {
+async function collect(events, options) {
   const chunks = [];
-  for await (const chunk of parseOpenAiSseStream(sseStream(events))) chunks.push(chunk);
+  for await (const chunk of parseOpenAiSseStream(sseStream(events), options)) chunks.push(chunk);
   const assembler = new BlockAssembler();
   for (const chunk of chunks) assembler.push(chunk);
   return { chunks, assembler };
@@ -206,6 +206,108 @@ check(mapFinishReason('tool_calls').kind === 'tool-calls', 'tool_calls -> tool-c
 check(mapFinishReason('function_call').kind === 'tool-calls', 'function_call -> tool-calls');
 check(mapFinishReason('length').kind === 'max-tokens', 'length -> max-tokens');
 check(mapFinishReason(undefined).kind === 'stop', 'missing reason defaults to stop');
+
+console.log('\nusage: OpenCode billed token breakdown (opencode.tokens):');
+{
+  const { assembler } = await collect([
+    {
+      choices: [],
+      usage: {
+        prompt_tokens: 218600038,
+        completion_tokens: 927944,
+        total_tokens: 220027982,
+        cost: 0,
+        opencode: {
+          billing_source: 'go',
+          allowance: 0.001234,
+          tokens: {
+            input: 4100038,
+            output: 927944,
+            reasoning: 520048,
+            cache_read: 214500000,
+            cache_write_5m: 12,
+            cache_write_1h: 34
+          }
+        }
+      }
+    }
+  ], { includeGoBilling: true });
+
+  const usage = assembler.usage;
+  check(usage?.inputTokens === 4100038, `uncached input comes from opencode.tokens.input, got ${usage?.inputTokens}`);
+  check(usage?.cacheReadTokens === 214500000, `opencode.tokens.cache_read mapped, got ${usage?.cacheReadTokens}`);
+  check(usage?.cacheWriteTokens === 46, `5m + 1h cache writes summed, got ${usage?.cacheWriteTokens}`);
+  check(usage?.outputTokens === 927944, 'output comes from billed breakdown and still includes reasoning');
+  check(usage?.reasoningTokens === 520048, 'reasoning is reported separately without being added to output again');
+  check(usage?.totalTokens === 219528028, `total counts each billed bucket once, got ${usage?.totalTokens}`);
+  check(usage?.cost === 0 && usage?.opencode?.billing_source === 'go' && usage?.opencode?.allowance === 0.001234, 'Go billing metadata preserved when requested');
+}
+
+console.log('\nusage: standard OpenAI/DeepSeek prompt details fallback:');
+{
+  const { assembler } = await collect([
+    {
+      choices: [],
+      usage: {
+        prompt_tokens: 10000,
+        completion_tokens: 300,
+        total_tokens: 10300,
+        prompt_tokens_details: { cached_tokens: 8000, cache_write_tokens: 100 },
+        completion_tokens_details: { reasoning_tokens: 50 }
+      }
+    }
+  ]);
+
+  const usage = assembler.usage;
+  check(usage?.inputTokens === 1900, `cached and cache-write prompt tokens excluded from input, got ${usage?.inputTokens}`);
+  check(usage?.cacheReadTokens === 8000, 'prompt_tokens_details.cached_tokens mapped to cacheReadTokens');
+  check(usage?.cacheWriteTokens === 100, 'prompt_tokens_details.cache_write_tokens mapped to cacheWriteTokens');
+  check(usage?.totalTokens === 10300, 'total includes uncached input + cache reads + cache writes + output');
+  check(!('cost' in usage) && !('opencode' in usage), 'billing metadata is not attached unless Go billing was requested');
+}
+
+console.log('\nusage: DeepSeek prompt_cache_hit_tokens alias and no-cache compatibility:');
+{
+  const { assembler: deepseek } = await collect([
+    {
+      choices: [],
+      usage: {
+        prompt_tokens: 1200,
+        completion_tokens: 50,
+        prompt_cache_hit_tokens: 1000
+      }
+    }
+  ]);
+  const usage = deepseek.usage;
+  check(usage?.inputTokens === 200 && usage?.cacheReadTokens === 1000 && usage?.totalTokens === 1250, 'prompt_cache_hit_tokens subtracted from input');
+  check(!('cacheWriteTokens' in usage), 'absent cache-write data does not invent a field');
+
+  const { assembler: noCache } = await collect([
+    {
+      choices: [],
+      usage: {
+        prompt_tokens: 120,
+        completion_tokens: 5,
+        opencode: {
+          billing_source: 'go',
+          allowance: 0,
+          tokens: {
+            input: 120,
+            output: 5,
+            reasoning: 0,
+            cache_read: 0,
+            cache_write_5m: 0,
+            cache_write_1h: 0
+          }
+        }
+      }
+    }
+  ]);
+  const zero = noCache.usage;
+  check(zero?.inputTokens === 120 && zero?.outputTokens === 5 && zero?.totalTokens === 125, 'zero-cache billed breakdown maps input/output');
+  check(!('cacheReadTokens' in zero) && !('cacheWriteTokens' in zero) && !('reasoningTokens' in zero), 'zero optional counts are omitted, not emitted');
+  check(!('cost' in zero) && !('opencode' in zero), 'billed breakdown alone does not attach Go billing metadata');
+}
 
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`);

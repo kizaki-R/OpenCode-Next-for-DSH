@@ -2,6 +2,11 @@
 
 All notable changes to `opencode-next` (`OpenCode-Next-for-DSH`) are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- Fixed OpenCode Go usage accounting in `lib/stream.js` ([#3](https://github.com/kizaki-R/OpenCode-Next-for-DSH/issues/3)): `usage.opencode.tokens` is now mapped to DSH's uncached `inputTokens`, `cacheReadTokens` (`cache_read`), `cacheWriteTokens` (`cache_write_5m + cache_write_1h`), and reasoning/output fields, with `totalTokens` counting each billed bucket once. When the Go breakdown is absent, standard `prompt_tokens_details` cache fields (including DeepSeek `prompt_cache_hit_tokens`) are honored and subtracted from uncached input. Previously `prompt_tokens` was stored as fully uncached input, so cache hits disappeared and downstream cost estimates used the uncached input rate.
+
 ## [1.1.0] - 2026-12-16
 
 ### Added
