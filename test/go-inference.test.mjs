@@ -7,7 +7,8 @@
  *   2. x-opencode-session 嚴格來自 DSH 實際 sessionId：多輪／工具續輪一致，不同會話隔離，缺漏直接拒絕。
  *   3. 文字 SSE、finish reason（stop／max-tokens／tool-calls）、工具參數分段、工具結果續輪。
  *   4. stream_options.include_usage 與 usage.cost / usage.opencode.billing_source / usage.opencode.allowance 分開保留；
- *      未提供維持 null（不當成 0），顯式 0 保留為 0。
+ *      未提供維持 null（不當成 0），顯式 0 保留為 0；usage.opencode.tokens 的
+ *      input／cache_read／cache_write_5m／cache_write_1h 正確拆成 DSH 的未快取 input 與快取欄位。
  *   5. 取消（AbortSignal）、逾時（watchdog）、斷線與 401/403/429/5xx 錯誤分類，皆不自動重送計費請求、
  *      不自動換帳號、不跨 provider 退回。
  *   6. API key 絕不進日誌、錯誤或狀態；未驗證的圖片／推理不冒充支援。
@@ -345,6 +346,58 @@ await check('文字 SSE 與分段工具參數、finish_reason、工具結果續�
   const finish2 = chunks2.find((c) => c.type === 'finish');
   assert.deepEqual(finish2.reason, { kind: 'stop' });
 
+  service.dispose();
+});
+
+await check('usage.opencode.tokens 的計費拆分映射到 DSH：未快取 input、cacheRead、cacheWrite、output 含 reasoning', async () => {
+  const { adapter, service } = await setupConnectedAdapter({
+    onChatFetch: async () => sseRes([
+      { choices: [{ index: 0, delta: { content: 'OK' } }] },
+      {
+        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+        usage: {
+          prompt_tokens: 218600038,
+          completion_tokens: 927944,
+          total_tokens: 220027982,
+          completion_tokens_details: { reasoning_tokens: 520048 },
+          cost: 0,
+          opencode: {
+            billing_source: 'go',
+            allowance: 0.0042,
+            tokens: {
+              input: 4100038,
+              output: 927944,
+              reasoning: 520048,
+              cache_read: 214500000,
+              cache_write_5m: 12,
+              cache_write_1h: 34
+            }
+          }
+        }
+      }
+    ])
+  });
+
+  const chunks = [];
+  for await (const c of adapter.stream({
+    model: 'glm-5',
+    sessionId: 'ses-go-usage-cache-01',
+    messages: [{ role: 'user', content: 'hello' }]
+  })) {
+    chunks.push(c);
+  }
+
+  const usage = chunks.find((c) => c.type === 'usage')?.usage;
+  assert.deepEqual(usage, {
+    inputTokens: 4100038,
+    outputTokens: 927944,
+    totalTokens: 219528028,
+    cacheReadTokens: 214500000,
+    cacheWriteTokens: 46,
+    reasoningTokens: 520048,
+    cost: 0,
+    opencode: { billing_source: 'go', allowance: 0.0042 }
+  });
   service.dispose();
 });
 
