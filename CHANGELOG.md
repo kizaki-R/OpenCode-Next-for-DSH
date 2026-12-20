@@ -2,6 +2,11 @@
 
 All notable changes to `opencode-next` (`OpenCode-Next-for-DSH`) are documented in this file.
 
+## [1.1.2] - 2026-12-21
+
+### Changed
+- Updated the `FreeUsageLimitError` (`429`) hint in `lib/failures.js` to accurately explain the current OpenCode `2.5+` / `2.6+` free-channel restriction ([#2](https://github.com/kizaki-R/OpenCode-Next-for-DSH/issues/2)): upstream now rejects requests from third-party transports (including system Bun) with `429 FreeUsageLimitError` even when the official client still works on the same account and network. Users needing native DSH tool-calling should use **OpenCode Go** (API Key subscription, unaffected), or use the official OpenCode client directly for free models.
+
 ## [1.1.1] - 2026-12-21
 
 ### Fixed
