@@ -662,6 +662,58 @@ try {
 
     service.dispose();
   });
+
+  await check('已連線持有同指紋模型時，背景 refresh 飛行中保持 connected 與 refreshing=true，絕不中斷進行中的推論', async () => {
+    const cachePath = path.join(work, 'in-flight-refresh.json');
+    const key = 'oc_go_inflight_ok_123456';
+    const gate = deferred();
+    let blockUsage = false;
+
+    const service = createGoService({
+      config: { enabled: true, cachePath },
+      env: { OPENCODE_GO_API_KEY: key },
+      fetchFn: async (url) => {
+        if (url.endsWith('/usage')) {
+          if (blockUsage) await gate.promise;
+          return mockRes({ status: 200, json: officialUsagePayload({ rollingPercent: blockUsage ? 14 : 10 }) });
+        }
+        return mockRes({
+          status: 200,
+          json: {
+            data: [{
+              id: 'deepseek-v4.1-flash',
+              name: 'DeepSeek V4.1 Flash',
+              type: 'chat',
+              limit: { context: 200000, output: 16384 },
+              modalities: { input: ['text'], output: ['text'] }
+            }]
+          }
+        });
+      }
+    });
+
+    const first = await service.refresh();
+    assert.equal(first.connectionState, 'connected');
+    assert.equal(first.refreshing, false);
+
+    blockUsage = true;
+    const bgPromise = service.refresh();
+    await new Promise((r) => setTimeout(r, 15));
+
+    const mid = service.getStatus({ includeAnalytics: false });
+    assert.equal(mid.connectionState, 'connected', 'background refresh must NOT downgrade connected -> checking');
+    assert.equal(mid.refreshing, true, 'status.refreshing must reflect in-flight refresh');
+    assert.equal(service.getPickerModels().length, 1, 'picker models must stay published during background refresh');
+    const midCtx = await service.getInferenceContext('deepseek-v4.1-flash');
+    assert.equal(midCtx.model.id, 'deepseek-v4.1-flash', 'getInferenceContext must succeed during background refresh');
+
+    gate.resolve();
+    const after = await bgPromise;
+    assert.equal(after.connectionState, 'connected');
+    assert.equal(after.refreshing, false);
+    assert.equal(after.usage?.windows?.rolling?.percent, 14);
+    service.dispose();
+  });
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
