@@ -12,7 +12,6 @@
  */
 import assert from 'node:assert/strict';
 import {
-  buildHeaders,
   collectImageRefs,
   convertMessages,
   fileHandleText,
@@ -280,25 +279,6 @@ check('collectImageRefs dedupes by attachmentId and skips offloaded', () => {
   ]);
   assert.equal(refs.size, 1);
   assert.ok(refs.has(a.attachmentId));
-});
-
-// ---------------------------------------------------------------- 缺陷 5
-console.log('\nheaders');
-check('buildHeaders keeps the caller-supplied requestId', () => {
-  const headers = buildHeaders('tok', 'ses_x', 'req_supplied', 'prj_x');
-  assert.equal(headers['x-opencode-request'], 'req_supplied');
-});
-
-check('buildHeaders still mints one when the caller passes none', () => {
-  const headers = buildHeaders('tok', 'ses_x', undefined, 'prj_x');
-  assert.match(headers['x-opencode-request'], /^req_[0-9a-f]{16}$/);
-});
-
-check('the same session string maps to one stable session id', () => {
-  const one = buildHeaders('tok', 'session-abc', 'r1', 'prj_x')['x-opencode-session'];
-  const two = buildHeaders('tok', 'session-abc', 'r2', 'prj_x')['x-opencode-session'];
-  assert.equal(one, two);
-  assert.match(one, /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/);
 });
 
 // ---------------------------------------------------------------- assistant 歷史

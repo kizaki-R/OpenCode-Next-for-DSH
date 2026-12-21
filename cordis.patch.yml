@@ -1,9 +1,6 @@
-# opencode-next bundle patch layer
+# opencode-next-v2-dev bundle patch layer
 - insert:
-    - id: opencode-next
-      name: "opencode-next"
+    - id: opencode-next-v2-dev
+      name: "opencode-next-v2-dev"
       config:
-        bunTransport:
-          enabled: true
-          bunPath: ''
-          clientVersion: '2.0.32'
+        enabled: true

@@ -11,6 +11,7 @@
 
 import assert from 'node:assert/strict';
 import { Config, resolveConfig } from '../lib/config.js';
+import { BRAND } from '../lib/brand.js';
 import {
   clearGoCredential,
   describeGoCredential,
@@ -36,19 +37,19 @@ async function check(name, fn) {
 
 console.log('--- Config defaults & secret-free schema ---');
 
-await check('goSubscription 預設開啟且可明確關閉', () => {
+await check('v2 純 Go 設定預設開啟且可明確關閉', () => {
   const cfg = resolveConfig({});
-  assert.equal(cfg.goSubscription?.enabled, true);
-  assert.equal(cfg.goSubscription?.providerId, 'opencode-go-subscription');
-  assert.equal(cfg.goSubscription?.credentialRef, 'OPENCODE_GO_API_KEY');
-  assert.equal(cfg.goSubscription?.firstEventTimeoutMs, 180000);
-  assert.equal(cfg.goSubscription?.streamIdleTimeoutMs, 120000);
-  assert.equal(resolveConfig({ goSubscription: { firstEventTimeoutMs: 240000 } }).goSubscription?.firstEventTimeoutMs, 240000);
-  assert.equal(resolveConfig({ goSubscription: { streamIdleTimeoutMs: 150000 } }).goSubscription?.streamIdleTimeoutMs, 150000);
-  assert.equal('apiKey' in cfg.goSubscription, false);
-  assert.equal('secret' in cfg.goSubscription, false);
-  assert.equal('token' in cfg.goSubscription, false);
-  assert.equal(resolveConfig({ goSubscription: { enabled: false } }).goSubscription?.enabled, false);
+  assert.equal(cfg.enabled, true);
+  assert.equal(cfg.providerId, BRAND.providerId);
+  assert.equal(cfg.credentialRef, 'OPENCODE_GO_API_KEY');
+  assert.equal(cfg.firstEventTimeoutMs, 180000);
+  assert.equal(cfg.streamIdleTimeoutMs, 120000);
+  assert.equal(resolveConfig({ firstEventTimeoutMs: 240000 }).firstEventTimeoutMs, 240000);
+  assert.equal(resolveConfig({ streamIdleTimeoutMs: 150000 }).streamIdleTimeoutMs, 150000);
+  assert.equal('apiKey' in cfg, false);
+  assert.equal('secret' in cfg, false);
+  assert.equal('token' in cfg, false);
+  assert.equal(resolveConfig({ enabled: false }).enabled, false);
   assert.ok(Config);
 });
 

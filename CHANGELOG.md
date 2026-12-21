@@ -2,6 +2,24 @@
 
 All notable changes to `opencode-next` (`OpenCode-Next-for-DSH`) are documented in this file.
 
+## [2.0.0] - Unreleased (feat/v2.0.0)
+
+### Breaking Changes
+- **Removed the unofficial free OAuth lane** (Bun transport, device-code login, anonymous channel, free-model probing, fallback store, multi-account store, and `opencode-next-login` CLI). Following upstream OpenCode `2.5+` / `2.6+` restrictions, use the official OpenCode client for free models.
+- **Unified the OpenCode Go provider ID** from `opencode-go-subscription` to `opencode-next` (configurable via `providerId`). Re-select models under `opencode-next` in DSH after upgrading.
+- Legacy v1 free-lane state files (`opencode-next.{accounts,models,picker,token}.json`) are ignored and never deleted automatically.
+
+### Added
+- **Local Usage Snapshot & Per-Model Ledger** (`lib/go/usage-ledger.js`): records quota window snapshots (`5h`, `7D`, `1M`) and sanitized per-model inference stats (`calls`, `errors`, `inputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `outputTokens`, `reasoningTokens`, cache hit rate, avg latency, and upstream `cost`). Never stores prompts, replies, session IDs, or API keys.
+- **Quota Trend Charts & Pace Projections**: SVG trend line chart across `5h` / `7D` / `1M` windows plus burn rate (`%/hr`), projected reset-time usage, and ETA to limit (handles quota reset dips).
+- **Daily Token Breakdown Chart & Sortable Model Table**: SVG stacked bar chart (`Today`, `7D`, `30D`, `All`), JSON export, and two-step ledger clear.
+- **Upgraded 4-Tab Dashboard** (`lib/ui.js`): redesigned **Overview**, **Usage**, **Models**, and **Settings** tabs with `.ocg2-*` scoped CSS, `繁` / `簡` / `EN` switching, and light/dark theme toggle.
+- **Go Context Window Overrides**: click any model's context size in the Models tab to set/reset a custom DSH budget override (`1,024`–`100,000,000`).
+- **Batch Picker Operations & Capability Filters**: filter by `Tools`, `Reasoning`, `Image`, search, select/clear matching models, or return to auto mode.
+- **Subagent Tier Helper** (`lib/go/subagent-tiers.js`): tag models as `light`, `standard`, or `reasoning` and copy a ready-to-paste `subagent-model-selection-settings` YAML whitelist for `~/.dsh/settings.yaml`.
+- **Configurable Background Auto-Refresh** (`lib/go/settings-store.js`): choose `Off`, `5m`, `15m`, `30m`, or `60m` read-only `/usage` polling.
+- **Side-by-Side Dev Channel Support** (`lib/brand.js`, `scripts/switch-channel.mjs`): switch between `opencode-next-v2-dev` (private, isolated alongside `v1.1.2`) and `opencode-next@2.0.0`.
+
 ## [1.1.2] - 2026-12-21
 
 ### Changed

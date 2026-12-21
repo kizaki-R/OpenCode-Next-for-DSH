@@ -113,7 +113,15 @@ async function setupConnectedAdapter({ key = 'oc_go_stage2_secret_123456', onCha
   };
 
   const service = createGoService({
-    config: { enabled: true, cachePath: null },
+    config: {
+      enabled: true,
+      cachePath: null,
+      pickerPath: null,
+      ledgerPath: null,
+      contextPath: null,
+      tiersPath: null,
+      settingsPath: null
+    },
     env: { OPENCODE_GO_API_KEY: key },
     version: '0.9.5-stage2-test',
     fetchFn
