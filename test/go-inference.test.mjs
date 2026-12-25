@@ -113,7 +113,15 @@ async function setupConnectedAdapter({ key = 'oc_go_stage2_secret_123456', onCha
   };
 
   const service = createGoService({
-    config: { enabled: true, cachePath: null },
+    config: {
+      enabled: true,
+      cachePath: null,
+      pickerPath: null,
+      ledgerPath: null,
+      contextPath: null,
+      tiersPath: null,
+      settingsPath: null
+    },
     env: { OPENCODE_GO_API_KEY: key },
     version: '0.9.5-stage2-test',
     fetchFn
@@ -1150,7 +1158,7 @@ await check('若目錄將 hy4-flash-free 縮限為純文字或未知模態，不
 
 console.log('\n--- Safe defaultMaxTokens & MODEL_SWITCH_COMPACTION_FAILED regression ---');
 
-await check('跨 provider 切入 opencode-go-subscription/kimi-k3.2-flash（上游 output === context）時，自動收斂 defaultMaxTokens 保留訊息預算且夾限送出 max_completion_tokens', async () => {
+await check('跨 provider 切入 kimi-k3.2-flash（上游 output === context）時，自動收斂 defaultMaxTokens 保留訊息預算且夾限送出 max_completion_tokens', async () => {
   const customModels = [
     {
       id: 'kimi-k3.2-flash',
@@ -1206,9 +1214,9 @@ await check('跨 provider 切入 opencode-go-subscription/kimi-k3.2-flash（上�
     }
   });
 
-  // 模擬自 contextWindow: 272000、歷史已用 198731 tokens 切入 opencode-go-subscription/kimi-k3.2-flash
+  // 模擬自 contextWindow: 272000、歷史已用 198731 tokens 切入 opencode-next-v2-dev/kimi-k3.2-flash
   const sourceHistoryTokens = 198731;
-  const kimi = await adapter.resolveModel('opencode-go-subscription', 'kimi-k3.2-flash');
+  const kimi = await adapter.resolveModel('opencode-next-v2-dev', 'kimi-k3.2-flash');
   assert.equal(kimi.context.contextWindow, 1048576);
   assert.equal(kimi.defaultMaxTokens, 65536);
   assert.ok(kimi.defaultMaxTokens < kimi.context.contextWindow);
@@ -1216,19 +1224,26 @@ await check('跨 provider 切入 opencode-go-subscription/kimi-k3.2-flash（上�
   assert.equal(messageBudget, 983040);
   assert.ok(messageBudget > sourceHistoryTokens, 'compaction-basic must have sufficient message budget after model switch');
 
-  const grok = await adapter.resolveModel('opencode-go-subscription', 'grok-4.7');
+  const grok = await adapter.resolveModel('opencode-next-v2-dev', 'grok-4.7');
   assert.equal(grok.context.contextWindow, 500000);
   assert.equal(grok.defaultMaxTokens, 65536);
 
-  const subq = await adapter.resolveModel('opencode-go-subscription', 'subq-savant-1.5');
+  const subq = await adapter.resolveModel('opencode-next-v2-dev', 'subq-savant-1.5');
   assert.equal(subq.context.contextWindow, 4194304);
   assert.equal(subq.defaultMaxTokens, 65536);
 
   // 正常模型保持原值不變
-  const ds = await adapter.resolveModel('opencode-go-subscription', 'deepseek-v4.1-flash');
+  const ds = await adapter.resolveModel('opencode-next-v2-dev', 'deepseek-v4.1-flash');
   assert.equal(ds.defaultMaxTokens, 384000);
-  const mm = await adapter.resolveModel('opencode-go-subscription', 'minimax-m3.1-flash');
+  const mm = await adapter.resolveModel('opencode-next-v2-dev', 'minimax-m3.1-flash');
   assert.equal(mm.defaultMaxTokens, 524288);
+
+  // 使用者自訂較小 contextWindowOverride（32768）時，defaultMaxTokens 自動收斂為 16384
+  service.setContextWindow('kimi-k3.2-flash', 32768);
+  const kimiSmall = await adapter.resolveModel('opencode-next-v2-dev', 'kimi-k3.2-flash');
+  assert.equal(kimiSmall.context.contextWindow, 32768);
+  assert.equal(kimiSmall.defaultMaxTokens, 16384);
+  service.resetContextWindow('kimi-k3.2-flash');
 
   // stream() 最後防線：若呼叫端傳入 maxTokens >= contextWindow，送出時自動夾限為 65536
   for await (const _ of adapter.stream({

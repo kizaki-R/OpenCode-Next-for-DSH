@@ -1,7 +1,7 @@
 {
   "name": "opencode-next",
-  "version": "1.1.2",
-  "description": "OpenCode-Next: Native OpenCode OAuth & OpenCode Go provider for DeepSeek Harness (DSH)",
+  "version": "2.0.0",
+  "description": "OpenCode-Next v2: Dedicated OpenCode Go subscription provider & usage dashboard for DeepSeek Harness (DSH)",
   "icon": "./icon.svg",
   "repository": {
     "type": "git",
@@ -32,22 +32,21 @@
     "CHANGELOG.md",
     "README.zh-TW.md"
   ],
-  "bin": {
-    "opencode-next-login": "bin/login.mjs"
-  },
   "keywords": [
     "dsh",
     "dsh-plugin",
     "opencode",
     "opencode-go",
-    "llm-provider"
+    "llm-provider",
+    "usage-dashboard"
   ],
   "scripts": {
-    "check": "node --check lib/index.js && node --check lib/config.js && node --check lib/client.js && node --check lib/stream.js && node --check lib/catalog.js && node --check lib/probe.js && node --check lib/store.js && node --check lib/device-flow.js && node --check lib/constants.js && node --check lib/failures.js && node --check lib/token-manager.js && node --check lib/context-window.js && node --check lib/images.js && node --check lib/status.js && node --check lib/web-api.js && node --check lib/ui.js && node --check bin/login.mjs && node --check bin/smoke.mjs",
+    "check": "node --check lib/brand.js && node --check lib/constants.js && node --check lib/config.js && node --check lib/client.js && node --check lib/stream.js && node --check lib/images.js && node --check lib/failures.js && node --check lib/picker.js && node --check lib/context-window.js && node --check lib/go/credentials.js && node --check lib/go/catalog.js && node --check lib/go/client.js && node --check lib/go/usage-ledger.js && node --check lib/go/subagent-tiers.js && node --check lib/go/settings-store.js && node --check lib/go/service.js && node --check lib/go/adapter.js && node --check lib/status.js && node --check lib/web-api.js && node --check lib/index.js && node --check lib/ui.js && node --check bin/smoke.mjs && node --check scripts/switch-channel.mjs",
     "test": "node test/run-tests.mjs",
     "prepublishOnly": "npm run check && npm test",
     "smoke": "node bin/smoke.mjs",
-    "login": "node bin/login.mjs"
+    "channel:dev": "node scripts/switch-channel.mjs dev",
+    "channel:prod": "node scripts/switch-channel.mjs prod"
   },
   "engines": {
     "node": ">=20"
@@ -65,11 +64,12 @@
       ]
     },
     "compatibility": {
-      "dsh": ">=0.1.5-rc.1 <0.3.0",
+      "dsh": ">=0.1.5-rc.1 <0.4.0",
       "dshReleases": {
         "0.1.5-rc.1": "compatible",
         "0.2.0-rc.2": "compatible",
-        "0.2.1-rc.5": "compatible"
+        "0.2.1-rc.5": "compatible",
+        "0.3.0-rc.2": "compatible"
       }
     }
   },

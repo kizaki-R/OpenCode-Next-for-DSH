@@ -3,7 +3,4 @@
     - id: opencode-next
       name: "opencode-next"
       config:
-        bunTransport:
-          enabled: true
-          bunPath: ''
-          clientVersion: '2.0.32'
+        enabled: true

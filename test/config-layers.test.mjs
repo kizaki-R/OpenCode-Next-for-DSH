@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { BRAND } from '../lib/brand.js';
 let failures = 0;
 function check(name, cond, detail = '') {
   if (cond) console.log(`  ok   - ${name}`);
@@ -77,8 +78,8 @@ try {
   }).trim());
   check('第二層載入成功並套用真實驗證（min 生效）', withEnv.realSchema,
     `msg=${withEnv.msg} → 目前是 stub`);
-  check('預設值仍正確（providerId）', withEnv.providerId === 'opencode-next', withEnv.providerId);
-  check('預設值仍正確（streamIdleTimeoutMs）', withEnv.idle === 60000, String(withEnv.idle));
+  check('預設值仍正確（providerId）', withEnv.providerId === BRAND.providerId, withEnv.providerId);
+  check('預設值仍正確（streamIdleTimeoutMs）', withEnv.idle === 120000, String(withEnv.idle));
   if (withEnv.realSchema) console.log(`         驗證器訊息：${withEnv.msg}`);
 
   console.log('\n--- 3. 完全沒有 DSH 環境變數時，安全落到 stub ---');
@@ -91,11 +92,11 @@ try {
       HOME: path.join(tmpdir(), '__no_such_home__')
     }
   }).trim());
-  check('沒有環境變數時不丟例外（安全退到 stub）', noEnv.providerId === 'opencode-next',
+  check('沒有環境變數時不丟例外（安全退到 stub）', noEnv.providerId === BRAND.providerId,
     noEnv.providerId);
   check('退到 stub 時驗證放行（確認真的是 stub，不是意外成功）', noEnv.realSchema === false,
     '仍是真驗證器，此情境沒有測到第三層');
-  check('退到 stub 時預設值仍全部正確', noEnv.idle === 60000, String(noEnv.idle));
+  check('退到 stub 時預設值仍全部正確', noEnv.idle === 120000, String(noEnv.idle));
 
   console.log('\n--- 4. DSH_HOME 推導也成立（沒有 DSH_PROFILE_DIR 時）---');
   // 從 DSH_HOME 推出 <home>/profiles/<name>/ 應該也能解析。
