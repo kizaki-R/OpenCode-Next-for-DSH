@@ -1148,5 +1148,100 @@ await check('若目錄將 hy4-flash-free 縮限為純文字或未知模態，不
   service.dispose();
 });
 
+console.log('\n--- Safe defaultMaxTokens & MODEL_SWITCH_COMPACTION_FAILED regression ---');
+
+await check('跨 provider 切入 opencode-go-subscription/kimi-k3.2-flash（上游 output === context）時，自動收斂 defaultMaxTokens 保留訊息預算且夾限送出 max_completion_tokens', async () => {
+  const customModels = [
+    {
+      id: 'kimi-k3.2-flash',
+      name: 'Kimi K3.2 Flash',
+      type: 'chat',
+      limit: { context: 1048576, output: 1048576 },
+      capabilities: { reasoning: true, tool_call: true },
+      modalities: { input: ['text'], output: ['text'] }
+    },
+    {
+      id: 'grok-4.7',
+      name: 'Grok 4.7',
+      type: 'chat',
+      limit: { context: 500000, output: 500000 },
+      capabilities: { reasoning: true, tool_call: true },
+      modalities: { input: ['text'], output: ['text'] }
+    },
+    {
+      id: 'subq-savant-1.5',
+      name: 'SubQ Savant 1.5',
+      type: 'chat',
+      limit: { context: 4194304, output: 4194304 },
+      capabilities: { reasoning: true, tool_call: true },
+      modalities: { input: ['text'], output: ['text'] }
+    },
+    {
+      id: 'deepseek-v4.1-flash',
+      name: 'DeepSeek V4.1 Flash',
+      type: 'chat',
+      limit: { context: 1000000, output: 384000 },
+      capabilities: { reasoning: true, tool_call: true },
+      modalities: { input: ['text'], output: ['text'] }
+    },
+    {
+      id: 'minimax-m3.1-flash',
+      name: 'MiniMax M3.1 Flash',
+      type: 'chat',
+      limit: { context: 1000000, output: 524288 },
+      capabilities: { reasoning: true, tool_call: true },
+      modalities: { input: ['text'], output: ['text'] }
+    }
+  ];
+
+  const sentBodies = [];
+  const { adapter, service } = await setupConnectedAdapter({
+    customModels,
+    onChatFetch: async (_url, init) => {
+      sentBodies.push(JSON.parse(init.body));
+      return sseRes([
+        { choices: [{ index: 0, delta: { content: 'ok' } }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }
+      ]);
+    }
+  });
+
+  // 模擬自 contextWindow: 272000、歷史已用 198731 tokens 切入 opencode-go-subscription/kimi-k3.2-flash
+  const sourceHistoryTokens = 198731;
+  const kimi = await adapter.resolveModel('opencode-go-subscription', 'kimi-k3.2-flash');
+  assert.equal(kimi.context.contextWindow, 1048576);
+  assert.equal(kimi.defaultMaxTokens, 65536);
+  assert.ok(kimi.defaultMaxTokens < kimi.context.contextWindow);
+  const messageBudget = kimi.context.contextWindow - kimi.defaultMaxTokens;
+  assert.equal(messageBudget, 983040);
+  assert.ok(messageBudget > sourceHistoryTokens, 'compaction-basic must have sufficient message budget after model switch');
+
+  const grok = await adapter.resolveModel('opencode-go-subscription', 'grok-4.7');
+  assert.equal(grok.context.contextWindow, 500000);
+  assert.equal(grok.defaultMaxTokens, 65536);
+
+  const subq = await adapter.resolveModel('opencode-go-subscription', 'subq-savant-1.5');
+  assert.equal(subq.context.contextWindow, 4194304);
+  assert.equal(subq.defaultMaxTokens, 65536);
+
+  // 正常模型保持原值不變
+  const ds = await adapter.resolveModel('opencode-go-subscription', 'deepseek-v4.1-flash');
+  assert.equal(ds.defaultMaxTokens, 384000);
+  const mm = await adapter.resolveModel('opencode-go-subscription', 'minimax-m3.1-flash');
+  assert.equal(mm.defaultMaxTokens, 524288);
+
+  // stream() 最後防線：若呼叫端傳入 maxTokens >= contextWindow，送出時自動夾限為 65536
+  for await (const _ of adapter.stream({
+    model: 'kimi-k3.2-flash',
+    sessionId: 'ses-kimi-switch-ok',
+    maxTokens: 1048576,
+    messages: [{ role: 'user', content: 'hi' }]
+  })) {}
+  assert.equal(sentBodies.length, 1);
+  assert.equal(sentBodies[0].max_completion_tokens, 65536);
+
+  service.dispose();
+});
+
 console.log(`\n${failures === 0 ? `✔ Go Stage 2 inference tests passed (${checks} checks)` : `❌ ${failures} / ${checks} checks failed`}`);
 if (failures > 0) process.exit(1);
