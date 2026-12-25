@@ -1,6 +1,6 @@
-# opencode-next-v2-dev bundle patch layer
+# opencode-next bundle patch layer
 - insert:
-    - id: opencode-next-v2-dev
-      name: "opencode-next-v2-dev"
+    - id: opencode-next
+      name: "opencode-next"
       config:
         enabled: true

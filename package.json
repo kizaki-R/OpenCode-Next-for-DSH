@@ -1,7 +1,6 @@
 {
-  "name": "opencode-next-v2-dev",
-  "version": "2.0.0-dev.1",
-  "private": true,
+  "name": "opencode-next",
+  "version": "2.0.0",
   "description": "OpenCode-Next v2: Dedicated OpenCode Go subscription provider & usage dashboard for DeepSeek Harness (DSH)",
   "icon": "./icon.svg",
   "repository": {

@@ -2,7 +2,7 @@
 
 All notable changes to `opencode-next` (`OpenCode-Next-for-DSH`) are documented in this file.
 
-## [2.0.0] - Unreleased (feat/v2.0.0)
+## [2.0.0] - 2026-12-25
 
 ### Breaking Changes
 - **Removed the unofficial free OAuth lane** (Bun transport, device-code login, anonymous channel, free-model probing, fallback store, multi-account store, and `opencode-next-login` CLI). Following upstream OpenCode `2.5+` / `2.6+` restrictions, use the official OpenCode client for free models.
@@ -10,15 +10,20 @@ All notable changes to `opencode-next` (`OpenCode-Next-for-DSH`) are documented 
 - Legacy v1 free-lane state files (`opencode-next.{accounts,models,picker,token}.json`) are ignored and never deleted automatically.
 
 ### Added
-- **Local Usage Snapshot & Per-Model Ledger** (`lib/go/usage-ledger.js`): records quota window snapshots (`5h`, `7D`, `1M`) and sanitized per-model inference stats (`calls`, `errors`, `inputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `outputTokens`, `reasoningTokens`, cache hit rate, avg latency, and upstream `cost`). Never stores prompts, replies, session IDs, or API keys.
-- **Quota Trend Charts & Pace Projections**: SVG trend line chart across `5h` / `7D` / `1M` windows plus burn rate (`%/hr`), projected reset-time usage, and ETA to limit (handles quota reset dips).
-- **Daily Token Breakdown Chart & Sortable Model Table**: SVG stacked bar chart (`Today`, `7D`, `30D`, `All`), JSON export, and two-step ledger clear.
-- **Upgraded 4-Tab Dashboard** (`lib/ui.js`): redesigned **Overview**, **Usage**, **Models**, and **Settings** tabs with `.ocg2-*` scoped CSS, `繁` / `簡` / `EN` switching, and light/dark theme toggle.
+- **Local Usage Snapshot & Per-Model Ledger** (`lib/go/usage-ledger.js`): records quota window snapshots (`5h`, `7D`, `1M`, up to 360 returned) and sanitized per-model inference stats (`calls`, `errors`, `inputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `outputTokens`, `reasoningTokens`, cache hit rate, avg latency, and upstream `cost`), plus per-day per-model breakdowns (`daily[].models`) and up to 50 recent request events. Never stores prompts, replies, session IDs, or API keys.
+- **Quota Trend Charts & Pace Projections**: interactive SVG trend line chart across `5h` (focused 6h window) / `7D` / `1M` windows with hover tooltips, burn rate (`%/hr`), projected reset-time usage, `Limit reached` state at `100%`, and ETA to limit (handles quota reset dips).
+- **Daily Token Breakdown Chart & Sortable Model Table**: interactive SVG stacked bar chart (`Today`, `7D`, `30D`, `All`) with **By Token / By Model** mode toggle and rich hover tooltips showing exact totals, per-model breakdown, and token split; JSON export and two-step ledger clear.
+- **Upgraded 5-Tab Dashboard** (`lib/ui.js`): redesigned **Overview**, **Usage**, **Models**, **Requests**, and **Settings** tabs with `.ocg2-*` scoped CSS, `繁` / `簡` / `EN` switching, full mixed light/dark theme isolation, original silver-blue chain logo, and a **Refresh Models** button in the Models tab.
+- **Standalone Requests Tab**: dedicated filterable (`All` / `OK` / `Errors`), searchable view of the last 50 local requests including latency, tokens, cost, and billing source.
 - **Go Context Window Overrides**: click any model's context size in the Models tab to set/reset a custom DSH budget override (`1,024`–`100,000,000`).
 - **Batch Picker Operations & Capability Filters**: filter by `Tools`, `Reasoning`, `Image`, search, select/clear matching models, or return to auto mode.
 - **Subagent Tier Helper** (`lib/go/subagent-tiers.js`): tag models as `light`, `standard`, or `reasoning` and copy a ready-to-paste `subagent-model-selection-settings` YAML whitelist for `~/.dsh/settings.yaml`.
 - **Configurable Background Auto-Refresh** (`lib/go/settings-store.js`): choose `Off`, `5m`, `15m`, `30m`, or `60m` read-only `/usage` polling.
 - **Side-by-Side Dev Channel Support** (`lib/brand.js`, `scripts/switch-channel.mjs`): switch between `opencode-next-v2-dev` (private, isolated alongside `v1.1.2`) and `opencode-next@2.0.0`.
+
+### Fixed
+- **In-flight background refresh race** (`lib/go/service.js`): kept `connectionState = 'connected'` (exposing `refreshing: true`) during same-fingerprint background refreshes so active conversations never abort with `OpenCode Go subscription is not verified/connected.`.
+- **Cross-model switch compaction failure** (`lib/go/catalog.js`, `lib/go/adapter.js`): added `resolveSafeDefaultMaxTokens(rawOutput, contextWindow)` (`DEFAULT_SAFE_MAX_OUTPUT_CAP = 65536`) and request-time clamping so models whose upstream catalog reports `limit.output >= limit.context` (such as `kimi-k3.2-flash`, `kimi-k3`, `kimi-k3.1-pro`, `kimi-k3.1-pro-fast`, `grok-4.7`, `subq-savant-1.4`, and `subq-savant-1.5`) never trigger `MODEL_SWITCH_COMPACTION_FAILED`.
 
 ## [1.1.2] - 2026-12-21
 
