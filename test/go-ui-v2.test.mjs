@@ -92,9 +92,18 @@ for (const [key, val] of Object.entries(registeredDict['zh-Hant'])) {
 
 // 6. CSS uses isolated .ocg2-* prefix (zero collision with v1.1.2 .ocoa-*)
 assert.ok(uiSource.includes('.ocg2-page'));
+assert.ok(uiSource.includes('.ocg2-tooltip'), 'tooltip styles must exist');
 assert.ok(!uiSource.includes('.ocoa-'));
 
-// 7. No free lane leftovers in UI
+// 7. New v2 UI features present (events tab, model refresh, chart mode toggle)
+assert.ok(uiSource.includes("['events', t('tabEvents')]"), 'standalone events tab must be registered');
+assert.ok(registeredDict.en.tabEvents && registeredDict.zh.tabEvents && registeredDict['zh-Hant'].tabEvents);
+assert.ok(registeredDict.en.refreshModels && registeredDict.zh.refreshModels && registeredDict['zh-Hant'].refreshModels);
+assert.ok(registeredDict.en.projLimitReached && registeredDict.en.chartModeModels && registeredDict.en.topModelStat);
+assert.ok(uiSource.includes('renderEvents()'), 'renderEvents must be wired');
+assert.ok(uiSource.includes("t('refreshModels')"), 'refresh models button must be wired');
+
+// 8. No free lane leftovers in UI
 assert.ok(!uiSource.includes('FreeUsageLimitError'));
 assert.ok(!uiSource.includes('bunTransport'));
 assert.ok(!uiSource.includes('deviceCode'));

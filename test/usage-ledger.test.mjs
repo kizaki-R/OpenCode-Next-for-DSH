@@ -103,6 +103,22 @@ try {
     }
   });
 
+  // Verify daily per-model breakdown exists and is sorted by totalTokens desc
+  ledger.recordRequest({
+    modelId: 'hy4-flash',
+    ts: now,
+    ok: true,
+    durationMs: 600,
+    usage: {
+      inputTokens: 100,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 50,
+      totalTokens: 150,
+      cost: 0.001
+    }
+  });
+
   // Ensure reload from disk preserves everything
   const reloaded = new GoUsageLedger({ path: ledgerPath });
   const a7 = reloaded.getAnalytics({
@@ -110,19 +126,36 @@ try {
     currentUsage: { windows: { rolling: { percent: 25, resetsAt: rollingReset } } },
     now
   });
-  assert.equal(a7.totals.calls, 3);
+  assert.equal(a7.totals.calls, 4);
   assert.equal(a7.totals.errors, 1);
-  assert.equal(a7.totals.totalTokens, 6900);
-  assert.equal(a7.totals.cost, 0.02);
-  assert.equal(a7.models.length, 2);
+  assert.equal(a7.totals.totalTokens, 7050);
+  assert.equal(a7.totals.cost, 0.021);
+  assert.equal(a7.models.length, 3);
   assert.equal(a7.models[0].modelId, 'glm-5');
   assert.equal(a7.models[0].cacheHitRate, 75);
   assert.equal(a7.models[0].successRate, 50);
-  assert.equal(a7.recentEvents.length, 3);
+  assert.equal(a7.recentEvents.length, 4);
+
+  assert.equal(a7.daily.length, 2);
+  const latestDay = a7.daily[a7.daily.length - 1];
+  assert.ok(Array.isArray(latestDay.models), 'daily entry must include models array');
+  assert.equal(latestDay.models.length, 2);
+  assert.equal(latestDay.models[0].modelId, 'glm-5');
+  assert.equal(latestDay.models[0].totalTokens, 4500);
+  assert.equal(latestDay.models[0].calls, 2);
+  assert.equal(latestDay.models[0].errors, 1);
+  assert.equal(latestDay.models[0].inputTokens, 1000);
+  assert.equal(latestDay.models[0].cacheReadTokens, 3000);
+  assert.equal(latestDay.models[0].cacheWriteTokens, 0);
+  assert.equal(latestDay.models[0].outputTokens, 500);
+  assert.equal(latestDay.models[0].cacheHitRate, 75);
+  assert.equal(latestDay.models[0].cost, 0.015);
+  assert.equal(latestDay.models[1].modelId, 'hy4-flash');
+  assert.equal(latestDay.models[1].totalTokens, 150);
 
   const aToday = reloaded.getAnalytics({ range: 'today', now });
-  assert.equal(aToday.totals.calls, 2);
-  assert.equal(aToday.models.length, 1);
+  assert.equal(aToday.totals.calls, 3);
+  assert.equal(aToday.models.length, 2);
 
   // Ensure no secrets/prompts stored
   const rawJson = fs.readFileSync(ledgerPath, 'utf8');
